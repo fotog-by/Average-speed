@@ -5,35 +5,71 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <title>Средняя скорость</title>
+    <title>Средняя скорость (РБ)</title>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
         body {
             background: #111; color: #fff;
             display: flex; flex-direction: column; justify-content: space-between;
-            height: 100dvh; padding: 30px 20px; text-align: center;
+            height: 100dvh; padding: 20px 18px; text-align: center;
             user-select: none;
         }
-        .label { color: #888; font-size: 16px; letter-spacing: 1px; text-transform: uppercase; margin-top: 10px; }
-        .main-speed { font-size: 92px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; margin: 10px 0; }
-        .unit { font-size: 24px; color: #888; font-weight: 500; }
+        /* Стартовый экран для выдачи разрешения на GPS */
+        .start-overlay {
+            position: fixed; inset: 0; background: #111; z-index: 100;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            padding: 24px;
+        }
+        .start-overlay.hidden { display: none; }
+        .start-title { font-size: 26px; font-weight: 800; margin-bottom: 12px; }
+        .start-desc { font-size: 15px; color: #999; margin-bottom: 32px; line-height: 1.4; }
+        .btn-init {
+            width: 100%; max-width: 340px; height: 80px; border: none; border-radius: 22px;
+            font-size: 22px; font-weight: 800; color: #fff; background: #007aff; cursor: pointer;
+        }
+
+        .zone-badge {
+            background: #222; border: 1px solid #444; border-radius: 12px;
+            padding: 10px 12px; font-size: 13px; color: #ffd700; font-weight: 600;
+            min-height: 40px; display: flex; align-items: center; justify-content: center;
+        }
+        .label { color: #888; font-size: 15px; letter-spacing: 1px; text-transform: uppercase; }
+        .main-speed { font-size: 94px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; margin: 6px 0; }
+        .unit { font-size: 20px; color: #888; }
         .stats {
             display: flex; justify-content: space-around;
-            background: #1e1e1e; border-radius: 18px; padding: 18px 10px;
+            background: #1e1e1e; border-radius: 18px; padding: 16px 10px;
         }
-        .stat-val { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+        .stat-val { font-size: 21px; font-weight: 700; font-variant-numeric: tabular-nums; }
         .stat-lbl { font-size: 12px; color: #888; margin-top: 4px; }
-        .btn {
-            width: 100%; height: 85px; border: none; border-radius: 22px;
-            font-size: 28px; font-weight: 800; color: #fff; cursor: pointer;
-            background: #28a745; transition: transform 0.1s, background 0.2s;
+        .controls { display: flex; flex-direction: column; gap: 10px; }
+        .btn-auto {
+            width: 100%; height: 50px; border: 1px solid #444; border-radius: 16px;
+            font-size: 15px; font-weight: 700; color: #aaa; cursor: pointer;
+            background: #1c1c1e; transition: 0.2s;
         }
-        .btn:active { transform: scale(0.98); }
+        .btn-auto.active {
+            background: #133920; border-color: #28a745; color: #4cd964;
+        }
+        .btn {
+            width: 100%; height: 78px; border: none; border-radius: 20px;
+            font-size: 25px; font-weight: 800; color: #fff; cursor: pointer;
+            background: #28a745;
+        }
         .btn.stop { background: #dc3545; }
-        .status { font-size: 13px; color: #666; height: 18px; }
+        .status { font-size: 12px; color: #777; min-height: 16px; }
     </style>
 </head>
 <body>
+    <!-- Стартовый экран разрешения GPS -->
+    <div class="start-overlay" id="startOverlay">
+        <div class="start-title">Трекер средней скорости</div>
+        <div class="start-desc">Нажмите кнопку ниже, чтобы сразу разрешить доступ к GPS и активировать автопоиск камер</div>
+        <button class="btn-init" onclick="initApp()">ВКЛЮЧИТЬ GPS</button>
+    </div>
+
+    <div class="zone-badge" id="zoneInfo">Ожидание камеры или нажатия СТАРТ</div>
+
     <div>
         <div class="label">Средняя скорость</div>
         <div class="main-speed" id="avgSpeed">0.0</div>
@@ -43,7 +79,7 @@
     <div class="stats">
         <div>
             <div class="stat-val" id="distance">0.00 км</div>
-            <div class="stat-lbl">Дистанция</div>
+            <div class="stat-lbl">Пройдено</div>
         </div>
         <div>
             <div class="stat-val" id="time">00:00</div>
@@ -55,114 +91,213 @@
         </div>
     </div>
 
-    <div class="status" id="status">Нажмите СТАРТ для замера</div>
+    <div class="status" id="status">Ожидание запуска GPS...</div>
 
-    <button class="btn" id="toggleBtn" onclick="toggle()">СТАРТ</button>
+    <div class="controls">
+        <button class="btn-auto active" id="autoBtn" onclick="toggleAutoMode()">АВТОПОИСК КАМЕР: ВКЛ (76 зон)</button>
+        <button class="btn" id="toggleBtn" onclick="manualToggle()">СТАРТ</button>
+    </div>
 
     <script>
-        let isRunning = false;
-        let watchId = null;
-        let timerId = null;
-        let wakeLock = null;
-        let startTime = 0;
-        let totalDistKm = 0;
-        let lastCoords = null;
-
-        function haversineKm(lat1, lon1, lat2, lon2) {
-            const R = 6371;
-            const dLat = (lat2 - lat1) * Math.PI / 180;
-            const dLon = (lon2 - lon1) * Math.PI / 180;
-            const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
-                      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-                      Math.sin(dLon/2) * Math.sin(dLon/2);
-            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-        }
-
-        async function requestWakeLock() {
-            try {
-                if ('wakeLock' in navigator) {
-                    wakeLock = await navigator.wakeLock.request('screen');
-                }
-            } catch (e) {}
-        }
-
-        function toggle() {
-            isRunning ? stop() : start();
-        }
-
-        function start() {
-            if (!navigator.geolocation) {
-                document.getElementById('status').innerText = 'GPS не поддерживается браузером';
-                return;
-            }
-            isRunning = true;
-            startTime = Date.now();
-            totalDistKm = 0;
-            lastCoords = null;
-
-            const btn = document.getElementById('toggleBtn');
-            btn.innerText = 'СТОП';
-            btn.classList.add('stop');
-            document.getElementById('status').innerText = 'Поиск спутников GPS...';
-
-            requestWakeLock();
-
-            timerId = setInterval(updateUI, 500);
-            watchId = navigator.geolocation.watchPosition(onPosition, onError, {
-                enableHighAccuracy: true,
-                maximumAge: 0,
-                timeout: 10000
-            });
-        }
-
-        function stop() {
-            isRunning = false;
-            clearInterval(timerId);
-            if (watchId !== null) navigator.geolocation.clearWatch(watchId);
-            if (wakeLock) { wakeLock.release(); wakeLock = null; }
-
-            const btn = document.getElementById('toggleBtn');
-            btn.innerText = 'СТАРТ';
-            btn.classList.remove('stop');
-            document.getElementById('status').innerText = 'Замер остановлен';
-        }
-
-        function onPosition(pos) {
-            const { latitude, longitude, accuracy, speed } = pos.coords;
-            if (accuracy > 25) return; // Игнорируем слабый сигнал GPS
-
-            document.getElementById('status').innerText = `GPS активен (точность ±${Math.round(accuracy)} м)`;
-
-            if (speed !== null && speed >= 0) {
-                document.getElementById('curSpeed').innerText = `${Math.round(speed * 3.6)} км/ч`;
-            }
-
-            if (lastCoords) {
-                const dist = haversineKm(lastCoords.lat, lastCoords.lon, latitude, longitude);
-                if (dist > 0.002) { // Фильтр от стоянки (больше 2 метров)
-                    totalDistKm += dist;
-                }
-            }
-            lastCoords = { lat: latitude, lon: longitude };
-            updateUI();
-        }
-
-        function onError(err) {
-            document.getElementById('status').innerText = 'Ошибка GPS: разрешите доступ к геопозиции';
-        }
-
-        function updateUI() {
-            const elapsedSec = (Date.now() - startTime) / 1000;
-            const mins = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
-            const secs = String(Math.floor(elapsedSec % 60)).padStart(2, '0');
-            document.getElementById('time').innerText = `${mins}:${secs}`;
-            document.getElementById('distance').innerText = `${totalDistKm.toFixed(2)} км`;
-
-            if (elapsedSec > 1) {
-                const avg = totalDistKm / (elapsedSec / 3600);
-                document.getElementById('avgSpeed').innerText = avg.toFixed(1);
-            }
-        }
-    </script>
-</body>
-</html>
+        const ZONES = [
+            { name: "Р-53, 13.954 - 20.058 км (на Новосады)", both: false, start: { lat: 54.051916, lon: 28.094659 }, end: { lat: 54.069790, lon: 28.181885 } },
+            { name: "Р-53, 19.978 - 13.914 км (на Слободу)", both: false, start: { lat: 54.069626, lon: 28.180039 }, end: { lat: 54.051739, lon: 28.092835 } },
+            { name: "Р-53, 2.730 - 11.899 км (на Новосады)", both: false, start: { lat: 54.023019, lon: 27.929495 }, end: { lat: 54.045506, lon: 28.064156 } },
+            { name: "Р-53, 9.738 - 3.858 км (на Слободу)", both: false, start: { lat: 54.037939, lon: 28.034246 }, end: { lat: 54.025298, lon: 27.946102 } },
+            { name: "М-4, 79.379 - 68.377 км (на Минск)", both: false, start: { lat: 53.759248, lon: 28.648428 }, end: { lat: 53.734179, lon: 28.488027 } },
+            { name: "М-4, 68.377 - 79.333 км (на Могилев)", both: false, start: { lat: 53.734051, lon: 28.488125 }, end: { lat: 53.759122, lon: 28.648378 } },
+            { name: "М-3, 32.020 - 26.870 км (на Минск)", both: false, start: { lat: 54.133662, lon: 27.808433 }, end: { lat: 54.094355, lon: 27.777695 } },
+            { name: "М-3, 26.905 - 32.039 км (на Витебск)", both: false, start: { lat: 54.094562, lon: 27.778664 }, end: { lat: 54.134042, lon: 27.808690 } },
+            { name: "М-1, 306.835 - 313.569 км (на Минск)", both: false, start: { lat: 53.640231, lon: 27.066638 }, end: { lat: 53.584292, lon: 27.029730 } },
+            { name: "М-1, 313.569 - 306.835 км (на Брест)", both: false, start: { lat: 53.584362, lon: 27.029622 }, end: { lat: 53.640097, lon: 27.066529 } },
+            { name: "М-1, 176.001 - 151.090 км (на Брест)", both: false, start: { lat: 52.703878, lon: 25.372424 }, end: { lat: 52.850834, lon: 25.639398 } },
+            { name: "М-1, 151.090 - 176.001 км (на РФ)", both: false, start: { lat: 52.850774, lon: 25.639585 }, end: { lat: 52.703783, lon: 25.372537 } },
+            { name: "М-1, 599.090 - 603.870 км (на РФ)", both: false, start: { lat: 54.685173, lon: 30.816470 }, end: { lat: 54.689450, lon: 30.890113 } },
+            { name: "Смиловичский тракт, 12.545 - 15.722 км (из Минска)", both: false, start: { lat: 53.842013, lon: 27.718032 }, end: { lat: 53.823634, lon: 27.755733 } },
+            { name: "Смиловичский тракт, 15.730 - 12.528 км (на Минск)", both: false, start: { lat: 53.823436, lon: 27.756471 }, end: { lat: 53.842018, lon: 27.718352 } },
+            { name: "Р-1, 18.088 - 16.100 км (на Минск)", both: false, start: { lat: 53.781608, lon: 27.363570 }, end: { lat: 53.795813, lon: 27.381466 } },
+            { name: "Р-1, 16.317 - 18.385 км (на Дзержинск)", both: false, start: { lat: 53.799011, lon: 27.373554 }, end: { lat: 53.781722, lon: 27.362182 } },
+            { name: "М-6, 123.290 - 102.216 км (на Минск)", both: false, start: { lat: 53.909857, lon: 25.873376 }, end: { lat: 53.950022, lon: 26.158808 } },
+            { name: "М-6, 102.308 - 123.100 км (на границу РП)", both: false, start: { lat: 53.949664, lon: 26.157416 }, end: { lat: 53.910183, lon: 25.876012 } },
+            { name: "М-7, 126.237 - 118.373 км (на Минск)", both: false, start: { lat: 54.432418, lon: 25.976928 }, end: { lat: 54.406332, lon: 26.088860 } },
+            { name: "М-7, 118.373 - 126.237 км (на границу ЛР)", both: false, start: { lat: 54.406391, lon: 26.088878 }, end: { lat: 54.432463, lon: 25.976968 } },
+            { name: "М-7, 98.998 - 107.300 км (оба направления)", both: true, start: { lat: 54.280884, lon: 26.289962 }, end: { lat: 54.337824, lon: 26.208036 } },
+            { name: "Р-23, 17.415 - 12.557 км (на Минск)", both: false, start: { lat: 53.760445, lon: 27.518294 }, end: { lat: 53.804143, lon: 27.529611 } },
+            { name: "Р-23, 12.533 - 17.349 км (на Микашевичи)", both: false, start: { lat: 53.804209, lon: 27.529372 }, end: { lat: 53.760570, lon: 27.518117 } },
+            { name: "Р-23, 32.550 - 37.130 км (на Микашевичи)", both: false, start: { lat: 53.636041, lon: 27.466678 }, end: { lat: 53.594682, lon: 27.464315 } },
+            { name: "Р-23, 37.130 - 32.550 км (на Минск)", both: false, start: { lat: 53.594602, lon: 27.464447 }, end: { lat: 53.635946, lon: 27.466716 } },
+            { name: "Р-23, 93.901 - 88.587 км (на Минск)", both: false, start: { lat: 53.104257, lon: 27.569658 }, end: { lat: 53.149824, lon: 27.552100 } },
+            { name: "Р-23, 88.644 - 93.894 км (на Микашевичи)", both: false, start: { lat: 53.149533, lon: 27.551885 }, end: { lat: 53.104239, lon: 27.569475 } },
+            { name: "Р-23, 97.414 - 95.333 км (на Минск)", both: false, start: { lat: 53.074638, lon: 27.559792 }, end: { lat: 53.091538, lon: 27.570242 } },
+            { name: "Р-23, 95.293 - 97.420 км (на Микашевичи)", both: false, start: { lat: 53.091967, lon: 27.570068 }, end: { lat: 53.074365, lon: 27.559219 } },
+            { name: "Р-23, 100.578 - 98.410 км (на Минск)", both: false, start: { lat: 53.051197, lon: 27.532407 }, end: { lat: 53.064619, lon: 27.549632 } },
+            { name: "Р-23, 98.410 - 100.578 км (на Микашевичи)", both: false, start: { lat: 53.064664, lon: 27.549493 }, end: { lat: 53.051288, lon: 27.532363 } },
+            { name: "Р-23, 106.257 - 102.447 км (на Минск)", both: false, start: { lat: 53.019134, lon: 27.484971 }, end: { lat: 53.047291, lon: 27.507416 } },
+{ name: "Р-23, 102.445 - 106.295 км (на Микашевичи)", both: false, start: { lat: 53.047401, lon: 27.507393 }, end: { lat: 53.018863, lon: 27.484810 } },
+{ name: "Р-23, 139.540 - 141.300 км (оба направления)", both: true, start: { lat: 52.736861, lon: 27.447662 }, end: { lat: 52.721542, lon: 27.445838 } },
+{ name: "Н-9618, 4.447 - 7.850 км (оба направления)", both: true, start: { lat: 52.799757, lon: 27.595119 }, end: { lat: 52.796932, lon: 27.641884 } },
+{ name: "Р-6, 99.997 - 96.507 км (на Ивацевичи)", both: false, start: { lat: 52.075691, lon: 26.147600 }, end: { lat: 52.100830, lon: 26.114380 } },
+{ name: "Р-6, 96.507 - 99.997 км (на Столин)", both: false, start: { lat: 52.100808, lon: 26.114329 }, end: { lat: 52.075667, lon: 26.147535 } },
+{ name: "Р-52, 20.198 - 8.416 км (на Гоза)", both: false, start: { lat: 54.613244, lon: 26.012232 }, end: { lat: 54.710096, lon: 26.081554 } },
+{ name: "Р-52, 8.416 - 20.198 км (на Ошмяны)", both: false, start: { lat: 54.710094, lon: 26.081454 }, end: { lat: 54.613254, lon: 26.012165 } },
+{ name: "Р-20, 93.376 - 83.111 км (на Витебск)", both: false, start: { lat: 55.514144, lon: 28.954201 }, end: { lat: 55.469885, lon: 29.093477 } },
+{ name: "Р-20, 83.154 - 93.404 км (на границу ЛР)", both: false, start: { lat: 55.469975, lon: 29.093398 }, end: { lat: 55.514280, lon: 28.953291 } },
+{ name: "Р-20, 82.971 - 63.280 км (на Витебск)", both: false, start: { lat: 55.469664, lon: 29.094148 }, end: { lat: 55.364194, lon: 29.336945 } },
+{ name: "Р-20, 63.280 - 83.034 км (на границу ЛР)", both: false, start: { lat: 55.364234, lon: 29.337019 }, end: { lat: 55.469732, lon: 29.094037 } },
+{ name: "Р-31, 73.265 - 65.265 км (на Бобруйск)", both: false, start: { lat: 52.650721, lon: 29.370161 }, end: { lat: 52.719357, lon: 29.378203 } },
+{ name: "Р-31, 65.265 - 73.265 км (на границу Украины)", both: false, start: { lat: 52.719362, lon: 29.378079 }, end: { lat: 52.650685, lon: 29.370024 } },
+{ name: "Р-31, 51.634 - 44.062 км (на Бобруйск)", both: false, start: { lat: 52.833642, lon: 29.385135 }, end: { lat: 52.885601, lon: 29.313820 } },
+{ name: "Р-31, 44.062 - 51.634 км (на границу Украины)", both: false, start: { lat: 52.885587, lon: 29.313750 }, end: { lat: 52.833602, lon: 29.385080 } },
+{ name: "Р-31, 27.466 - 15.925 км (на Бобруйск)", both: false, start: { lat: 53.013377, lon: 29.204166 }, end: { lat: 53.070806, lon: 29.075182 } },
+{ name: "Р-31, 15.925 - 27.466 км (на границу Украины)", both: false, start: { lat: 53.070785, lon: 29.075141 }, end: { lat: 53.013332, lon: 29.204143 } },
+{ name: "Р-99, 52.030 - 43.605 км (на Барановичи)", both: false, start: { lat: 53.046582, lon: 25.355647 }, end: { lat: 53.057135, lon: 25.470675 } },
+{ name: "Р-99, 43.605 - 52.030 км (на Гродно)", both: false, start: { lat: 53.057162, lon: 25.470681 }, end: { lat: 53.046679, lon: 25.355673 } },
+{ name: "М-10, 511.980 - 495.515 км (на границу РФ)", both: false, start: { lat: 52.227449, lon: 24.788817 }, end: { lat: 52.195954, lon: 25.022704 } },
+{ name: "М-10, 495.515 - 511.980 км (на Кобрин)", both: false, start: { lat: 52.195988, lon: 25.022702 }, end: { lat: 52.227483, lon: 24.788812 } },
+{ name: "М-10, 85.782 - 75.920 км (на границу РФ)", both: false, start: { lat: 52.357866, lon: 30.677159 }, end: { lat: 52.384354, lon: 30.813236 } },
+{ name: "М-10, 75.920 - 85.782 км (на Кобрин)", both: false, start: { lat: 52.384480, lon: 30.813147 }, end: { lat: 52.357971, lon: 30.677202 } },
+{ name: "Р-45, 57.354 - 46.333 км (на Полоцк)", both: false, start: { lat: 55.242100, lon: 28.073341 }, end: { lat: 55.297870, lon: 28.209349 } },
+{ name: "Р-45, 46.333 - 57.354 км (на границу ЛР)", both: false, start: { lat: 55.297897, lon: 28.209302 }, end: { lat: 55.242130, lon: 28.073298 } },
+{ name: "Р-21, 46.020 - 43.295 км (на Витебск)", both: false, start: { lat: 55.018382, lon: 30.860293 }, end: { lat: 55.027270, lon: 30.819379 } },
+{ name: "Р-21, 43.295 - 46.020 км (на границу РФ)", both: false, start: { lat: 55.027263, lon: 30.819382 }, end: { lat: 55.018351, lon: 30.860258 } },
+{ name: "Р-82, 71.940 - 67.715 км (на Октябрьский)", both: false, start: { lat: 52.610558, lon: 29.716521 }, end: { lat: 52.631417, lon: 29.665414 } },
+{ name: "Р-82, 67.715 - 71.940 км (на Речицу)", both: false, start: { lat: 52.631399, lon: 29.665373 }, end: { lat: 52.610534, lon: 29.716480 } },
+{ name: "Р-82, 122.800 - 111.605 км (на Октябрьский)", both: false, start: { lat: 52.389049, lon: 30.155210 }, end: { lat: 52.378665, lon: 30.315926 } },
+{ name: "Р-82, 111.605 - 122.800 км (на Речицу)", both: false, start: { lat: 52.389020, lon: 30.155312 }, end: { lat: 52.378704, lon: 30.315832 } },
+{ name: "М-8, 268.925 - 263.465 км (на границу РФ)", both: false, start: { lat: 53.617204, lon: 30.349090 }, end: { lat: 53.664333, lon: 30.361737 } },
+{ name: "М-8, 263.465 - 268.925 км (на границу Украины)", both: false, start: { lat: 53.664327, lon: 30.361664 }, end: { lat: 53.617219, lon: 30.349008 } },
+{ name: "М-8, 247.725 - 235.982 км (на границу РФ)", both: false, start: { lat: 53.880392, lon: 30.488248 }, end: { lat: 53.787345, lon: 30.418348 } },
+{ name: "М-8, 235.982 - 247.725 км (на границу Украины)", both: false, start: { lat: 53.787371, lon: 30.418317 }, end: { lat: 53.880386, lon: 30.488189 } },
+{ name: "М-8, 217.151 - 218.705 км (оба направления)", both: true, start: { lat: 54.046751, lon: 30.462533 }, end: { lat: 54.029119, lon: 30.463477 } },
+{ name: "М-8, 278.267 - 280.337 км (оба направления)", both: true, start: { lat: 53.532986, lon: 30.342867 }, end: { lat: 53.514573, lon: 30.346215 } },
+{ name: "М-8, 322.950 - 324.700 км (оба направления)", both: true, start: { lat: 53.142364, lon: 30.471561 }, end: { lat: 53.128763, lon: 30.482461 } },
+{ name: "М-15, 31.029 - 36.062 км (оба направления)", both: true, start: { lat: 53.958341, lon: 30.238435 }, end: { lat: 53.978609, lon: 30.300877 } },
+{ name: "Р-28, 140.855 - 142.445 км (оба направления)", both: true, start: { lat: 54.885588, lon: 26.935106 }, end: { lat: 54.886301, lon: 26.909459 } },
+{ name: "Р-43, 53.690 - 55.056 км (оба направления)", both: true, start: { lat: 53.624002, lon: 31.529169 }, end: { lat: 53.630255, lon: 31.546512 } },
+{ name: "Р-93, 19.672 - 23.254 км (оба направления)", both: true, start: { lat: 53.785129, lon: 30.186522 }, end: { lat: 53.760877, lon: 30.155537 } },
+{ name: "Р-122, 45.050 - 46.864 км (оба направления)", both: true, start: { lat: 53.801774, lon: 30.952105 }, end: { lat: 53.798649, lon: 30.979893 } }
+];
+const TRIGGER_RADIUS_KM = 0.09; // 90 метров
+let autoMode = true;
+let isTracking = false;
+let activeZoneName = null;
+let targetEndCoords = null;
+let timerId = null;
+let wakeLock = null;
+let startTime = 0;
+let distanceKm = 0;
+let lastCoords = null;
+function haversineKm(lat1, lon1, lat2, lon2) {
+const R = 6371;
+const dLat = (lat2 - lat1) * Math.PI / 180;
+const dLon = (lon2 - lon1) * Math.PI / 180;
+const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+Math.sin(dLon/2) * Math.sin(dLon/2);
+return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+// Запуск GPS по нажатию стартовой кнопки
+function initApp() {
+if (!navigator.geolocation) {
+alert('Ваш браузер не поддерживает GPS');
+return;
+}
+document.getElementById('startOverlay').classList.add('hidden');
+document.getElementById('status').innerText = 'Запрос разрешения GPS...';
+requestWakeLock();
+navigator.geolocation.watchPosition(onPosition, (err) => {
+document.getElementById('status').innerText = 'Доступ к GPS запрещён! Разрешите в Настройках -> Safari -> Геопозиция';
+}, { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 });
+}
+function toggleAutoMode() {
+autoMode = !autoMode;
+const btn = document.getElementById('autoBtn');
+if (autoMode) {
+btn.innerText = АВТОПОИСК КАМЕР: ВКЛ (${ZONES.length} зон);
+btn.classList.add('active');
+if (!isTracking) document.getElementById('zoneInfo').innerText = 'Ожидание камеры или нажатия СТАРТ';
+} else {
+btn.innerText = 'АВТОПОИСК КАМЕР: ВЫКЛ';
+btn.classList.remove('active');
+if (!isTracking) document.getElementById('zoneInfo').innerText = 'Только ручной режим';
+}
+}
+async function requestWakeLock() {
+try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+}
+function manualToggle() {
+isTracking ? stopTracking("Остановлено вручную") : startTracking(null, null);
+}
+function startTracking(zoneName, endCoords) {
+isTracking = true;
+activeZoneName = zoneName;
+targetEndCoords = endCoords;
+startTime = Date.now();
+distanceKm = 0;
+lastCoords = null;
+const btn = document.getElementById('toggleBtn');
+btn.innerText = 'СТОП';
+btn.classList.add('stop');
+document.getElementById('zoneInfo').innerText = zoneName ? zoneName : 'Ручной замер';
+requestWakeLock();
+timerId = setInterval(updateUI, 250);
+}
+function stopTracking(reason) {
+isTracking = false;
+activeZoneName = null;
+targetEndCoords = null;
+clearInterval(timerId);
+const btn = document.getElementById('toggleBtn');
+btn.innerText = 'СТАРТ';
+btn.classList.remove('stop');
+document.getElementById('zoneInfo').innerText = reason;
+}
+function onPosition(pos) {
+const { latitude, longitude, accuracy, speed } = pos.coords;
+if (accuracy > 30) return;
+document.getElementById('status').innerText = GPS активен (±${Math.round(accuracy)} м);
+if (speed !== null && speed >= 0) {
+document.getElementById('curSpeed').innerText = ${Math.round(speed * 3.6)} км/ч;
+}
+if (!isTracking && autoMode) {
+for (const z of ZONES) {
+const distToStart = haversineKm(latitude, longitude, z.start.lat, z.start.lon);
+if (distToStart <= TRIGGER_RADIUS_KM) {
+startTracking(z.name, z.end);
+break;
+}
+if (z.both) {
+const distToEnd = haversineKm(latitude, longitude, z.end.lat, z.end.lon);
+if (distToEnd <= TRIGGER_RADIUS_KM) {
+startTracking(z.name, z.start);
+break;
+}
+}
+}
+}
+if (isTracking) {
+if (lastCoords) {
+const dist = haversineKm(lastCoords.lat, lastCoords.lon, latitude, longitude);
+if (dist > 0.002) distanceKm += dist;
+}
+lastCoords = { lat: latitude, lon: longitude };
+updateUI();
+if (targetEndCoords && autoMode) {
+const distToFinish = haversineKm(latitude, longitude, targetEndCoords.lat, targetEndCoords.lon);
+if (distanceKm > 0.3 && distToFinish <= TRIGGER_RADIUS_KM) {
+stopTracking(Финиш: ${activeZoneName});
+}
+}
+}
+}
+function updateUI() {
+const elapsedSec = (Date.now() - startTime) / 1000;
+const mins = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
+const secs = String(Math.floor(elapsedSec % 60)).padStart(2, '0');
+document.getElementById('time').innerText = ${mins}:${secs};
+document.getElementById('distance').innerText = ${distanceKm.toFixed(2)} км;
+if (elapsedSec > 1) {
+const avg = distanceKm / (elapsedSec / 3600);
+document.getElementById('avgSpeed').innerText = avg.toFixed(1);
+}
+}
