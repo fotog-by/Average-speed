@@ -236,20 +236,31 @@ gpsStarted = false;
 document.getElementById('status').innerText = 'Ошибка GPS (' + err.code + '): разрешите геопозицию';
 }, { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 });
 }
-function handleAutoBtn() {
-if (!gpsStarted) {
-startGPS();
-autoMode = true;
-updateAutoBtn();
-document.getElementById('zoneInfo').innerText = 'Ожидание камеры или нажатия СТАРТ';
-return;
-}
-autoMode = !autoMode;
-updateAutoBtn();
-if (!isTracking) {
-document.getElementById('zoneInfo').innerText = autoMode ? 'Ожидание камеры или нажатия СТАРТ' : 'Только ручной режим';
-}
-}
+        function handleAutoBtn() {
+            if (!gpsStarted) {
+                startGPS();
+                autoMode = true;
+                updateAutoBtn();
+                resetMetrics();
+                document.getElementById('zoneInfo').innerText = 'Ожидание камеры или нажатия СТАРТ';
+                return;
+            }
+            autoMode = !autoMode;
+            updateAutoBtn();
+            if (!isTracking) {
+                resetMetrics();
+                document.getElementById('zoneInfo').innerText = autoMode ? 'Ожидание камеры или нажатия СТАРТ' : 'Только ручной режим';
+            }
+        }
+
+        function resetMetrics() {
+            distanceKm = 0;
+            lastCoords = null;
+            document.getElementById('avgSpeed').innerText = '0.0';
+            document.getElementById('distance').innerText = '0.00 км';
+            document.getElementById('time').innerText = '00:00';
+        }
+
 function updateAutoBtn() {
 const btn = document.getElementById('autoBtn');
 if (autoMode) {
