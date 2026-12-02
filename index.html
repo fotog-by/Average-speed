@@ -11,14 +11,20 @@
         body {
             background: #111; color: #fff;
             display: flex; flex-direction: column; justify-content: space-between;
-            height: 100dvh; padding: 20px 18px; text-align: center;
+            height: 100dvh; padding: 18px 16px; text-align: center;
             user-select: none;
         }
+        .top-bar { display: flex; gap: 8px; align-items: stretch; }
         .zone-badge {
-            background: #222; border: 1px solid #444; border-radius: 12px;
-            padding: 10px 12px; font-size: 13px; color: #ffd700; font-weight: 600;
-            min-height: 42px; display: flex; align-items: center; justify-content: center;
+            flex: 1; background: #222; border: 1px solid #444; border-radius: 12px;
+            padding: 8px 10px; font-size: 13px; color: #ffd700; font-weight: 600;
+            min-height: 44px; display: flex; align-items: center; justify-content: center;
         }
+        .btn-reload {
+            width: 48px; background: #222; border: 1px solid #444; border-radius: 12px;
+            color: #ccc; font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+        }
+        .btn-reload:active { background: #333; }
         .label { color: #888; font-size: 15px; letter-spacing: 1px; text-transform: uppercase; }
         .main-speed { font-size: 94px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; margin: 6px 0; }
         .unit { font-size: 20px; color: #888; }
@@ -34,12 +40,8 @@
             font-size: 15px; font-weight: 700; color: #fff; cursor: pointer;
             background: #005bb5; transition: 0.2s;
         }
-        .btn-auto.active {
-            background: #133920; border-color: #28a745; color: #4cd964;
-        }
-        .btn-auto.off {
-            background: #1c1c1e; border-color: #444; color: #aaa;
-        }
+        .btn-auto.active { background: #133920; border-color: #28a745; color: #4cd964; }
+        .btn-auto.off { background: #1c1c1e; border-color: #444; color: #aaa; }
         .btn {
             width: 100%; height: 78px; border: none; border-radius: 20px;
             font-size: 25px; font-weight: 800; color: #fff; cursor: pointer;
@@ -50,7 +52,10 @@
     </style>
 </head>
 <body>
-    <div class="zone-badge" id="zoneInfo">Нажмите кнопку ниже для запуска GPS</div>
+    <div class="top-bar">
+        <div class="zone-badge" id="zoneInfo">Нажмите кнопку ниже для запуска GPS</div>
+        <button class="btn-reload" onclick="forceReload()" title="Обновить страницу">↻</button>
+    </div>
 
     <div>
         <div class="label">Средняя скорость</div>
@@ -81,6 +86,20 @@
     </div>
 
     <script>
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('./sw.js').catch(() => {});
+        }
+
+        function forceReload() {
+            if ('caches' in window) {
+                caches.keys().then(keys => Promise.all(keys.map(k => caches.delete(k)))).then(() => {
+                    window.location.reload(true);
+                });
+            } else {
+                window.location.reload(true);
+            }
+        }
+
         const Z = [
             ["Р-53, 13.954-20.058 (Новосады)",0,54.051916,28.094659,54.069790,28.181885],
             ["Р-53, 19.978-13.914 (Слобода)",0,54.069626,28.180039,54.051739,28.092835],
@@ -144,16 +163,16 @@
             ["Р-21, 43.295-46.020 (РФ)",0,55.027263,30.819382,55.018351,30.860258],
             ["Р-82, 71.940-67.715 (Октябрьский)",0,52.610558,29.716521,52.631417,29.665414],
             ["Р-82, 67.715-71.940 (Речица)",0,52.631399,29.665373,52.610534,29.716480],
-            ["Р-82, 122.800-111.605 (Октябрьский)",0,52.389049,30.155210,52.378665,30.315926],
-            ["Р-82, 111.605-122.800 (Речица)",0,52.389020,30.155312,52.378704,30.315832],
-            ["М-8, 268.925-263.465 (РФ)",0,53.617204,30.349090,53.664333,30.361737],
-            ["М-8, 263.465-268.925 (Украина)",0,53.664327,30.361664,53.617219,30.349008],
-            ["М-8, 247.725-235.982 (РФ)",0,53.880392,30.488248,53.787345,30.418348],
-            ["М-8, 235.982-247.725 (Украина)",0,53.787371,30.418317,53.880386,30.488189],
-            ["М-8, 217.151-218.705 (оба напр.)",1,54.046751,30.462533,54.029119,30.463477],
-            ["М-8, 278.267-280.337 (оба напр.)",1,53.532986,30.342867,53.514573,30.346215],
-            ["М-8, 322.950-324.700 (оба напр.)",1,53.142364,30.471561,53.128763,30.482461],
-            ["М-15, 31.029-36.062 (оба напр.)",1,53.958341,30.238435,53.978609,30.300877],
+["Р-82, 122.800-111.605 (Октябрьский)",0,52.389049,30.155210,52.378665,30.315926],
+["Р-82, 111.605-122.800 (Речица)",0,52.389020,30.155312,52.378704,30.315832],
+["М-8, 268.925-263.465 (РФ)",0,53.617204,30.349090,53.664333,30.361737],
+["М-8, 263.465-268.925 (Украина)",0,53.664327,30.361664,53.617219,30.349008],
+["М-8, 247.725-235.982 (РФ)",0,53.880392,30.488248,53.787345,30.418348],
+["М-8, 235.982-247.725 (Украина)",0,53.787371,30.418317,53.880386,30.488189],
+["М-8, 217.151-218.705 (оба напр.)",1,54.046751,30.462533,54.029119,30.463477],
+["М-8, 278.267-280.337 (оба напр.)",1,53.532986,30.342867,53.514573,30.346215],
+["М-8, 322.950-324.700 (оба напр.)",1,53.142364,30.471561,53.128763,30.482461],
+["М-15, 31.029-36.062 (оба напр.)",1,53.958341,30.238435,53.978609,30.300877],
 ["Р-28, 140.855-142.445 (оба напр.)",1,54.885588,26.935106,54.886301,26.909459],
 ["Р-43, 53.690-55.056 (оба напр.)",1,53.624002,31.529169,53.630255,31.546512],
 ["Р-93, 19.672-23.254 (оба напр.)",1,53.785129,30.186522,53.760877,30.155537],
@@ -297,7 +316,7 @@ const s = String(Math.floor(sec % 60)).padStart(2, '0');
 document.getElementById('time').innerText = m + ':' + s;
 document.getElementById('distance').innerText = distanceKm.toFixed(2) + ' км';
 if (sec > 1) {
-const avg = distanceKm / (sec / 3600);    
+const avg = distanceKm / (sec / 3600);
 document.getElementById('avgSpeed').innerText = avg.toFixed(1);
 }
 }
