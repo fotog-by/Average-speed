@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Средняя скорость</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
+        body {
+            background: #111; color: #fff;
+            display: flex; flex-direction: column; justify-content: space-between;
+            height: 100dvh; padding: 30px 20px; text-align: center;
+            user-select: none;
+        }
+        .label { color: #888; font-size: 16px; letter-spacing: 1px; text-transform: uppercase; margin-top: 10px; }
+        .main-speed { font-size: 92px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; margin: 10px 0; }
+        .unit { font-size: 24px; color: #888; font-weight: 500; }
+        .stats {
+            display: flex; justify-content: space-around;
+            background: #1e1e1e; border-radius: 18px; padding: 18px 10px;
+        }
+        .stat-val { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+        .stat-lbl { font-size: 12px; color: #888; margin-top: 4px; }
+        .btn {
+            width: 100%; height: 85px; border: none; border-radius: 22px;
+            font-size: 28px; font-weight: 800; color: #fff; cursor: pointer;
+            background: #28a745; transition: transform 0.1s, background 0.2s;
+        }
+        .btn:active { transform: scale(0.98); }
+        .btn.stop { background: #dc3545; }
+        .status { font-size: 13px; color: #666; height: 18px; }
+    </style>
+</head>
+<body>
+    <div>
+        <div class="label">Средняя скорость</div>
+        <div class="main-speed" id="avgSpeed">0.0</div>
+        <div class="unit">км/ч</div>
+    </div>
+
+    <div class="stats">
+        <div>
+            <div class="stat-val" id="distance">0.00 км</div>
+            <div class="stat-lbl">Дистанция</div>
+        </div>
+        <div>
+            <div class="stat-val" id="time">00:00</div>
+            <div class="stat-lbl">Время</div>
+        </div>
+        <div>
+            <div class="stat-val" id="curSpeed">0 км/ч</div>
+            <div class="stat-lbl">Текущая</div>
+        </div>
+    </div>
+
+    <div class="status" id="status">Нажмите СТАРТ для замера</div>
+
+    <button class="btn" id="toggleBtn" onclick="toggle()">СТАРТ</button>
+
+    <script>
+        let isRunning = false;
+        let watchId = null;
+        let timerId = null;
+        let wakeLock = null;
+        let startTime = 0;
+        let totalDistKm = 0;
+        let lastCoords = null;
+
+        function haversineKm(lat1, lon1, lat2, lon2) {
+            const R = 6371;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                      Math.sin(dLon/2) * Math.sin(dLon/2);
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
+        async function requestWakeLock() {
+            try {
+                if ('wakeLock' in navigator) {
+                    wakeLock = await navigator.wakeLock.request('screen');
+                }
+            } catch (e) {}
+        }
+
+        function toggle() {
+            isRunning ? stop() : start();
+        }
+
+        function start() {
+            if (!navigator.geolocation) {
+                document.getElementById('status').innerText = 'GPS не поддерживается браузером';
+                return;
+            }
+            isRunning = true;
+            startTime = Date.now();
+            totalDistKm = 0;
+            lastCoords = null;
+
+            const btn = document.getElementById('toggleBtn');
+            btn.innerText = 'СТОП';
+            btn.classList.add('stop');
+            document.getElementById('status').innerText = 'Поиск спутников GPS...';
+
+            requestWakeLock();
+
+            timerId = setInterval(updateUI, 500);
+            watchId = navigator.geolocation.watchPosition(onPosition, onError, {
+                enableHighAccuracy: true,
+                maximumAge: 0,
+                timeout: 10000
+            });
+        }
+
+        function stop() {
+            isRunning = false;
+            clearInterval(timerId);
+            if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+            if (wakeLock) { wakeLock.release(); wakeLock = null; }
+
+            const btn = document.getElementById('toggleBtn');
+            btn.innerText = 'СТАРТ';
+            btn.classList.remove('stop');
+            document.getElementById('status').innerText = 'Замер остановлен';
+        }
+
+        function onPosition(pos) {
+            const { latitude, longitude, accuracy, speed } = pos.coords;
+            if (accuracy > 25) return; // Игнорируем слабый сигнал GPS
+
+            document.getElementById('status').innerText = `GPS активен (точность ±${Math.round(accuracy)} м)`;
+
+            if (speed !== null && speed >= 0) {
+                document.getElementById('curSpeed').innerText = `${Math.round(speed * 3.6)} км/ч`;
+            }
+
+            if (lastCoords) {
+                const dist = haversineKm(lastCoords.lat, lastCoords.lon, latitude, longitude);
+                if (dist > 0.002) { // Фильтр от стоянки (больше 2 метров)
+                    totalDistKm += dist;
+                }
+            }
+            lastCoords = { lat: latitude, lon: longitude };
+            updateUI();
+        }
+
+        function onError(err) {
+            document.getElementById('status').innerText = 'Ошибка GPS: разрешите доступ к геопозиции';
+        }
+
+        function updateUI() {
+            const elapsedSec = (Date.now() - startTime) / 1000;
+            const mins = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
+            const secs = String(Math.floor(elapsedSec % 60)).padStart(2, '0');
+            document.getElementById('time').innerText = `${mins}:${secs}`;
+            document.getElementById('distance').innerText = `${totalDistKm.toFixed(2)} км`;
+
+            if (elapsedSec > 1) {
+                const avg = totalDistKm / (elapsedSec / 3600);
+                document.getElementById('avgSpeed').innerText = avg.toFixed(1);
+            }
+        }
+    </script>
+</body>
+</html>
