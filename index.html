@@ -96,7 +96,6 @@
     </div>
 
     <script>
-        // Формат: [Название, двусторонний(1/0), стартLat, стартLon, финишLat, финишLon]
         const RAW_ZONES = [
             ["Р-53, 13.954 - 20.058 км (на Новосады)",0,54.051916,28.094659,54.069790,28.181885],
             ["Р-53, 19.978 - 13.914 км (на Слободу)",0,54.069626,28.180039,54.051739,28.092835],
@@ -153,7 +152,7 @@
             ["М-10, 511.980 - 495.515 км (на границу РФ)",0,52.227449,24.788817,52.195954,25.022704],
             ["М-10, 495.515 - 511.980 км (на Кобрин)",0,52.195988,25.022702,52.227483,24.788812],
             ["М-10, 85.782 - 75.920 км (на границу РФ)",0,52.357866,30.677159,52.384354,30.813236],
-["М-10, 75.920 - 85.782 км (на Кобрин)",0,52.384480,30.813147,52.357971,30.677202],
+            ["М-10, 75.920 - 85.782 км (на Кобрин)",0,52.384480,30.813147,52.357971,30.677202],
 ["Р-45, 57.354 - 46.333 км (на Полоцк)",0,55.242100,28.073341,55.297870,28.209349],
 ["Р-45, 46.333 - 57.354 км (на границу ЛР)",0,55.297897,28.209302,55.242130,28.073298],
 ["Р-21, 46.020 - 43.295 км (на Витебск)",0,55.018382,30.860293,55.027270,30.819379],
@@ -176,10 +175,10 @@
 ["Р-122, 45.050 - 46.864 км (оба направления)",1,53.801774,30.952105,53.798649,30.979893]
 ];
 const ZONES = RAW_ZONES.map(z => ({
-name: z[0],
-both: z[1] === 1,
-start: { lat: z[2], lon: z[3] },
-end: { lat: z[4], lon: z[5] }
+name: z.at(0),
+both: z.at(1) === 1,
+start: { lat: z.at(2), lon: z.at(3) },
+end: { lat: z.at(4), lon: z.at(5) }
 }));
 const TRIGGER_RADIUS_KM = 0.09;
 let autoMode = true;
@@ -201,15 +200,15 @@ Math.sin(dLon/2) * Math.sin(dLon/2);
 return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 function initApp() {
+document.getElementById('startOverlay').classList.add('hidden');
 if (!navigator.geolocation) {
-alert('Ваш браузер не поддерживает GPS');
+document.getElementById('status').innerText = 'GPS не поддерживается браузером';
 return;
 }
-document.getElementById('startOverlay').classList.add('hidden');
 document.getElementById('status').innerText = 'Запрос разрешения GPS...';
 requestWakeLock();
 navigator.geolocation.watchPosition(onPosition, () => {
-document.getElementById('status').innerText = 'Доступ к GPS запрещён! Разрешите в Настройках -> Safari -> Геопозиция';
+document.getElementById('status').innerText = 'Доступ к GPS запрещён! Проверьте настройки Safari';
 }, { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 });
 }
 function toggleAutoMode() {
