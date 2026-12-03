@@ -1,9 +1,9 @@
-const CACHE_NAME = 'speed-tracker-v2';
+const CACHE_NAME = 'speed-tracker-v4';
 
 self.addEventListener('install', (e) => {
     self.skipWaiting();
     e.waitUntil(
-        caches.open(CACHE_NAME).then((cache) => cache.addAll(['./', './index.html', './zones.js']))
+        caches.open(CACHE_NAME).then((cache) => cache.addAll(['./', './index.html', './zones.js', './app.js']))
     );
 });
 
